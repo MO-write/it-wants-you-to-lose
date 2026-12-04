@@ -1,0 +1,54 @@
+name: Deploy web build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build site
+        run: |
+          mkdir -p _site
+          curl -L --fail --retry 5 --max-time 60 -o _site/index.html "https://aka.doubaocdn.com/s/29WMRXJp8D"
+          curl -L --fail --retry 5 --max-time 60 -o _site/i18n.js "https://aka.doubaocdn.com/s/zyeS9ZtgEM"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('_site/index.html')
+          s = p.read_text(errors='ignore')
+          s = re.sub(r'<script>\s*window\.SDK_OPTIONS=.*?</script>\s*', '', s, flags=re.S)
+          s = s.replace('<script src="https://api.gamemonetize.com/sdk.js"></script>', '')
+          s = s.replace('<body>', '<body class="cg-basic">', 1)
+          s = s.replace('var CG={buildAds:true', 'var CG={buildAds:false', 1)
+          s = s.replace('PURE IAA', 'FREE TO PLAY').replace('NO IAP · 7 AD SLOTS', 'NO IAP · NO ADS')
+          p.write_text(s)
+          print('built', p.stat().st_size)
+          PY
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - uses: actions/deploy-pages@v4
+        id: deployment
