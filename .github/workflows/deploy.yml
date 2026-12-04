@@ -1,4 +1,4 @@
-name: Deploy web build
+name: Build web release
 
 on:
   push:
@@ -7,31 +7,23 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build site
+      - name: Fetch and patch
         run: |
-          mkdir -p _site
-          curl -L --fail --retry 5 --max-time 60 -o _site/index.html "https://aka.doubaocdn.com/s/29WMRXJp8D"
-          curl -L --fail --retry 5 --max-time 60 -o _site/i18n.js "https://aka.doubaocdn.com/s/zyeS9ZtgEM"
+          mkdir -p site
+          curl -L --fail --retry 5 --max-time 60 -o site/index.html "https://aka.doubaocdn.com/s/29WMRXJp8D"
+          curl -L --fail --retry 5 --max-time 60 -o site/i18n.js "https://aka.doubaocdn.com/s/zyeS9ZtgEM"
           python3 - <<'PY'
           from pathlib import Path
           import re
-          p = Path('_site/index.html')
+          p = Path('site/index.html')
           s = p.read_text(errors='ignore')
           s = re.sub(r'<script>\s*window\.SDK_OPTIONS=.*?</script>\s*', '', s, flags=re.S)
           s = s.replace('<script src="https://api.gamemonetize.com/sdk.js"></script>', '')
@@ -42,13 +34,10 @@ jobs:
           print('built', p.stat().st_size)
           PY
 
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - name: Commit build
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site
+          git commit -m "Update web build [skip ci]" || echo "no changes"
+          git push
